@@ -1,0 +1,13 @@
+fastapi[standard]
+uvicorn[standard]
+anthropic
+openai
+paddleocr
+opencv-python-headless
+pillow
+python-multipart
+python-dotenv
+pypdfium2
+pydantic-settings
+aiofiles
+aiosqlite

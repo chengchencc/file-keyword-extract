@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip install *)",
+      "Bash(npm install *)",
+      "Bash(python -c \"from app.main import app; print\\('Backend imports OK'\\)\")",
+      "Bash(uvicorn app.main:app --host 127.0.0.1 --port 8000)",
+      "Bash(curl -s http://127.0.0.1:8000/api/health)",
+      "Bash(curl -s http://127.0.0.1:8000/api/models)",
+      "Bash(curl -s http://127.0.0.1:8000/api/templates)",
+      "Bash(kill %1)",
+      "Bash(npx vue-tsc *)",
+      "Bash(npx vite *)",
+      "Bash(.venv/Scripts/pip install *)",
+      "Bash(.venv/Scripts/python -c ' *)",
+      "Bash(backend/.venv/Scripts/python -c ' *)",
+      "WebFetch(domain:zhuanlan.zhihu.com)",
+      "Bash(ls /c/Users/cheng/AppData/Roaming/npm/node_modules/pptxgenjs 2>/dev/null && echo \"pptxgenjs found globally\" || echo \"pptxgenjs not global\")",
+      "Read(//c/Users/cheng/AppData/Roaming/npm/node_modules/**)",
+      "Read(//c/Users/cheng/AppData/Roaming/nvm/v22.4.1/node_modules/react-icons/**)",
+      "Read(//c/Users/cheng/AppData/Roaming/nvm/v22.4.1/node_modules/sharp/**)",
+      "Read(//c/Users/cheng/AppData/Roaming/nvm/v22.4.1/node_modules/react/**)",
+      "Bash(mkdir -p \"d:\\\\code\\\\personal\\\\ai\\\\file-keyword-extract\\\\scripts\")",
+      "Bash(NODE_PATH=\"C:\\\\Program Files\\\\nodejs\\\\node_modules\" node \"d:\\\\code\\\\personal\\\\ai\\\\file-keyword-extract\\\\scripts\\\\defense-ppt.js\")",
+      "Bash(NODE_PATH='C:\\\\Program Files\\\\nodejs\\\\node_modules' node -e ' *)",
+      "Bash(python -m markitdown \"d:\\\\code\\\\personal\\\\ai\\\\file-keyword-extract\\\\output\\\\答辩PPT-产品设计论文.pptx\")",
+      "Bash(python \"C:\\\\Users\\\\cheng\\\\.claude\\\\skills\\\\pptx\\\\scripts\\\\office\\\\soffice.py\" --headless --convert-to pdf \"d:\\\\code\\\\personal\\\\ai\\\\file-keyword-extract\\\\output\\\\答辩PPT-产品设计论文.pptx\")",
+      "Bash(python -c ' *)"
+    ],
+    "additionalDirectories": [
+      "d:\\code\\personal\\ai\\file-keyword-extract"
+    ]
+  }
+}
