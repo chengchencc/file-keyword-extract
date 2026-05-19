@@ -5,7 +5,7 @@ __pycache__/
 dist/
 .venv/
 venv/
-
+.venv313/
 # Environment
 .env
 backend/.env
@@ -21,3 +21,5 @@ frontend/dist/
 .idea/
 .vscode/
 *.swp
+
+node_modules/
