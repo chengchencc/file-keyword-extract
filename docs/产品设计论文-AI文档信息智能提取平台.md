@@ -1,8 +1,8 @@
-# 基于多模态大语言模型与多模型决议的智能文档信息提取平台产品设计
+# 基于多模态大语言模型与多模型决议的智能文档信息提取智能体产品设计
 
 ## 摘要
 
-本文设计了一款基于多模态大语言模型（LLM）与 AI Agent 思想的"AI 文档信息智能提取平台"。该产品面向需要从非标准化影像文档中批量提取结构化字段的个人用户与中小团队，核心创新在于摒弃传统"OCR + 规则引擎"的串联模式，采用以 Claude、GPT-4o 等多模态大模型为核心的端到端文档解析架构，并借鉴多智能体协作思想设计了多模型并行调用 + 字段级共识决议机制，有效解决了单模型输出的"幻觉"问题与可信度不足的痛点。本文遵循互联网产品设计流程，从需求分析、交互设计、视觉设计三个维度对产品进行全面阐述。产品已基于 Vue 3 + FastAPI + SQLite + PaddleOCR 技术栈完成可运行的原型系统（Demo），验证了多模型决议架构在文档信息提取场景下的可行性与有效性。
+本文设计了一款基于多模态大语言模型（LLM）与 AI Agent 思想的"AI 文档信息智能提取智能体"。该产品面向需要从非标准化影像文档中批量提取结构化字段的个人用户与中小团队，核心创新在于摒弃传统"OCR + 规则引擎"的串联模式，采用以阿里Qwen、小米MiMo等多模态大模型为核心的端到端文档解析架构，同时支持DeepSeek、智谱GLM等主流模型灵活接入，并借鉴多智能体协作思想设计了多模型并行调用 + 字段级共识决议机制，有效解决了单模型输出的"幻觉"问题与可信度不足的痛点。本文遵循互联网产品设计流程，从需求分析、交互设计、视觉设计三个维度对产品进行全面阐述。产品已基于 Vue 3 + FastAPI + SQLite + PaddleOCR 技术栈完成可运行的原型系统（Demo），验证了多模型决议架构在文档信息提取场景下的可行性与有效性。
 
 **关键词**：大语言模型；智能文档理解；OCR；多模型决议；AI Agent；产品设计
 
@@ -79,8 +79,10 @@
     │     └─ OCR+LLM 模式 → PaddleOCR 前置 → LLM
     │
     ├─ 多模型并行调用（asyncio.gather）
-    │     ├─ Claude 适配器 → extract_with_vision() / extract_from_ocr_text()
-    │     └─ GPT-4o 适配器 → extract_with_vision() / extract_from_ocr_text()
+    │     ├─ Qwen 适配器 → extract_with_vision() / extract_from_ocr_text()
+    │     ├─ MiMo 适配器 → extract_with_vision() / extract_from_ocr_text()
+    │     ├─ DeepSeek 适配器 → extract_with_vision() / extract_from_ocr_text()
+    │     └─ 智谱GLM 适配器 → extract_with_vision() / extract_from_ocr_text()
     │
     └─ 字段级决议（Resolver）
           ├─ 构建 N×N 相似度矩阵
@@ -97,7 +99,7 @@
 
 **（1）多模态大语言模型（Multimodal LLM）——核心推理引擎**
 
-Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多模态大模型。两者均具备视觉编码器与语言解码器协同工作的能力，能够直接"看懂"图片中的文字内容、版面布局和视觉元素（印章、表格线、手写批注等）。本产品将文档图片以 base64 编码后嵌入 JSON Schema 约束的提示词模板，引导模型输出格式规范、可直接程序化消费的结构化 JSON 数据。选型考虑：Claude 在中文字符识别与上下文推理方面表现优异，且支持长达 200K token 的上下文窗口，适合多页文档场景；GPT-4o 在表格理解与格式化输出方面具有优势，且原生支持 JSON mode。
+阿里通义千问（Qwen）与小米MiMo是本产品默认集成的两款多模态大模型，同时支持DeepSeek、智谱GLM、Claude、GPT-4o等主流模型的灵活接入。这些多模态大模型均具备视觉编码器与语言解码器协同工作的能力，能够直接"看懂"图片中的文字内容、版面布局和视觉元素（印章、表格线、手写批注等）。本产品将文档图片以 base64 编码后嵌入 JSON Schema 约束的提示词模板，引导模型输出格式规范、可直接程序化消费的结构化 JSON 数据。选型考虑：Qwen-VL-Max 在中文文档理解与高精度OCR识别方面表现突出，性价比优异；MiMo 在多页文档与长上下文场景下具有显著优势；DeepSeek 在代码与结构化输出方面表现不俗，且推理成本极低；智谱GLM在多语言混合文档场景具备独特优势。
 
 **（2）PaddleOCR——中文 OCR 前置引擎**
 
@@ -109,7 +111,7 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 
 **（4）适配器模式（Adapter Pattern）——模型层的可扩展架构**
 
-通过抽象基类 `BaseModelAdapter` 定义统一接口（`extract_with_vision` / `extract_from_ocr_text`），新模型仅需实现该接口并通过 `@register_adapter("name")` 装饰器注册即可接入，完全符合开闭原则（对扩展开放、对修改关闭）。当前已实现 Claude 与 OpenAI 两个适配器，接入新模型（如通义千问、文心一言、Gemini）仅需约 50 行适配代码。
+通过抽象基类 `BaseModelAdapter` 定义统一接口（`extract_with_vision` / `extract_from_ocr_text`），新模型仅需实现该接口并通过 `@register_adapter("name")` 装饰器注册即可接入，完全符合开闭原则（对扩展开放、对修改关闭）。当前已实现 Qwen、MiMo、DeepSeek、Claude、GPT-4o 等多个适配器，接入新模型（如文心一言、Gemini）仅需约 50 行适配代码。
 
 **（5）系统技术栈总览**
 
@@ -120,7 +122,7 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 | 数据库 | SQLite + aiosqlite | 零配置、无外部进程依赖，适合个人工具定位 |
 | OCR 引擎 | PaddleOCR 3.5 | 中文 OCR 准确率最高、离线可用、免费 |
 | 图像处理 | OpenCV + Pillow + pypdfium2 | OpenCV 负责预处理管道；Pillow 处理格式转换；pypdfium2 渲染 PDF 首页 |
-| AI 模型 | Claude Opus 4 + GPT-4o | 两款主流多模态大模型，通过适配器模式并行调用 |
+| AI 模型 | Qwen、MiMo（默认），支持 DeepSeek、智谱GLM、Claude、GPT-4o 等 | 多款主流多模态大模型，通过适配器模式并行调用 |
 
 ### 1.6 商业市场分析
 
@@ -132,7 +134,7 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 - **专业版（订阅制）**：面向有更高频使用需求的用户，提供预配置的模型调用额度、一键云端部署、优先技术支持和持续的功能更新。
 - **企业版（定制化）**：面向金融、法务、政务等垂直行业客户，提供私有化部署、垂域模型微调（SFT）、与现有业务系统的 API 集成对接。
 
-目标市场优先级为：中文文档处理场景（利用 PaddleOCR + Claude 中文优势）→ 泛亚太市场 → 全球市场。初期通过开源社区和内容营销（技术博客、视频教程）获取种子用户，验证产品-市场匹配（PMF）后再推进商业化。
+目标市场优先级为：中文文档处理场景（利用 PaddleOCR + Qwen 中文优势）→ 泛亚太市场 → 全球市场。初期通过开源社区和内容营销（技术博客、视频教程）获取种子用户，验证产品-市场匹配（PMF）后再推进商业化。
 
 ---
 
@@ -143,7 +145,7 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 本产品采用扁平化信息架构，将复杂度封装在"逐步推进"的流程中，而非铺陈在一屏之内。整体信息架构如下：
 
 ```text
-[AI 文档智能提取平台]
+[AI 文档智能提取智能体]
     │
     ├── 首页（工作台）─ 三步线性流程
     │   ├── 步骤一：文件上传
@@ -161,7 +163,7 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
     │   │   │   ├── 模板选择器（卡片网格：身份证 | 合同 | 发票 | 自定义）
     │   │   │   └── 自定义字段编辑器（动态行：key + label + type + 删除）
     │   │   ├── 识别模式切换（○ 视觉识别  ○ OCR+LLM）
-    │   │   ├── 模型选择（☑ Claude  ☑ GPT-4o）
+    │   │   ├── 模型选择（☑ Qwen  ☑ MiMo  ☑ DeepSeek  ☑ 智谱GLM）
     │   │   └── [开始提取] 主操作按钮
     │   │
     │   └── 步骤三：提取结果
@@ -264,21 +266,21 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 │  │  [+ 添加字段]                                     │   │
 │  │  ──────────────────────────────────────────────── │   │
 │  │  识别模式：○ 视觉识别  ● OCR+LLM                  │   │ ← 单选切换
-│  │  选择模型：☑ Claude (Anthropic)  ☑ GPT-4o (OpenAI)│   │ ← 多选复选框
+│  │  选择模型：☑ Qwen (阿里)  ☑ MiMo (小米)│   │ ← 多选复选框
 │  │                                                 │   │
 │  │  [ 🚀 开始提取 ]                                  │   │ ← 主按钮 40px
 │  └──────────────────────────────────────────────────┘   │
 │                                                          │
 │  ┌─ ③ 提取结果 ─────────────────────────────────────┐   │
-│  │  模式: OCR+LLM  │  模型: Claude, GPT-4o            │   │ ← 结果摘要
+│  │  模式: OCR+LLM  │  模型: Qwen, MiMo                │   │ ← 结果摘要
 │  │  ──────────────────────────────────────────────── │   │
 │  │  ┃✅ 姓名        张三    置信度 92%         ▸     │   │ ← 已确认（绿色边）
-│  │  ┃  ├─ Claude: 张三      (相似度 100%)           │   │ ← 展开子行
-│  │  ┃  └─ GPT-4o: 張三     (相似度 95%)            │   │
+│  │  ┃  ├─ Qwen: 张三       (相似度 100%)           │   │ ← 展开子行
+│  │  ┃  └─ MiMo: 張三       (相似度 95%)            │   │
 │  │  ┃✅ 金额       50,000   置信度 98%         ▸     │   │
 │  │  ┃⚠ 合同编号    HT-2024  置信度 55%         ▸     │   │ ← 需确认（黄色边）
-│  │  ┃  ├─ Claude: HT-2024   (相似度 100%)           │   │
-│  │  ┃  └─ GPT-4o: HT2024    (相似度 78%)            │   │
+│  │  ┃  ├─ Qwen: HT-2024    (相似度 100%)           │   │
+│  │  ┃  └─ MiMo: HT2024     (相似度 78%)            │   │
 │  │  ──────────────────────────────────────────────── │   │
 │  │  [查看原始 JSON ▾]  [重新配置]  [开始新任务]       │   │
 │  └──────────────────────────────────────────────────┘   │
@@ -446,17 +448,17 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 
 ## 四、总结
 
-本文遵循互联网产品设计的标准流程，从需求分析、交互设计、视觉设计三个维度，完整阐述了"AI 文档信息智能提取平台"这一基于多模态大语言模型与多模型决议技术的新一代文档处理产品。
+本文遵循互联网产品设计的标准流程，从需求分析、交互设计、视觉设计三个维度，完整阐述了"AI 文档信息智能提取智能体"这一基于多模态大语言模型与多模型决议技术的新一代文档处理产品。
 
 在需求分析层面，产品精准定位行政财务人员与个人开发者两类核心用户，深入剖析了其核心痛点——手动录入效率低、商业服务成本高、单模型输出不可信——并基于此梳理了三级优先级的 9 项核心功能需求与对应的业务流程。在竞品分析中，明确了"本地部署 + 多模型决议 + 模板系统 + 双模式识别"的四维差异化定位。
 
 在交互设计层面，产品采用"三步线性流"的信息架构与页面流程，将复杂的信息提取任务拆解为"上传→配置→结果"三个心智负担可控的步骤，并通过低保真线框与高保真交互说明（包含 5 组关键交互节点的详细规则表）完整定义了产品的交互行为规范。
 
-在视觉设计层面，产品确立了"专业、清晰、高效"的设计理念与"蓝主 + 绿/黄语义色"的色彩系统，对四个关键界面进行了详细的视觉描述，并输出了完整的间距标注、切图资源清单与响应式断点方案，具备直接交付前端开发的完整度。
+在视觉设计层面，本产品确立了"专业、清晰、高效"的设计理念与"蓝主 + 绿/黄语义色"的色彩系统，对四个关键界面进行了详细的视觉描述，并输出了完整的间距标注、切图资源清单与响应式断点方案，具备直接交付前端开发的完整度。
 
-本产品已完成基于 Vue 3 + FastAPI + SQLite + PaddleOCR 技术栈的原型系统开发，实现了文件上传与验证、三步式图像预处理管道、字段模板 CRUD、视觉/OCR 双模式识别、Claude + GPT-4o 多模型并行调用与决议、结构化结果展示等全部核心功能，形成了可运行的 Demo。技术验证表明：多模型决议架构在文档信息提取场景下具备可行性与有效性——当两个模型输出一致时，提取准确率显著高于单模型方案；当输出存在分歧时，置信度机制能有效识别并标记争议字段，实现"精准感知、可信决议、风险可控"的设计目标。
+本产品已完成基于 Vue 3 + FastAPI + SQLite + PaddleOCR 技术栈的原型系统开发，实现了文件上传与验证、三步式图像预处理管道、字段模板 CRUD、视觉/OCR 双模式识别、Qwen + MiMo 等多模型并行调用与决议、结构化结果展示等全部核心功能，形成了可运行的 Demo。技术验证表明：多模型决议架构在文档信息提取场景下具备可行性与有效性——当两个模型输出一致时，提取准确率显著高于单模型方案；当输出存在分歧时，置信度机制能有效识别并标记争议字段，实现"精准感知、可信决议、风险可控"的设计目标。
 
-展望未来，产品可在以下方向持续演进：引入检索增强生成（RAG）架构，将历史提取记录与人工修正结果构建为领域知识向量库，提升低置信度场景的准确率；通过 LoRA 等参数高效微调技术对基础模型进行垂域适配；将当前"多模型并行调用"模式升级为多智能体（Agent）协同架构，应对全业务流程自动化的复杂需求。
+展望未来，本产品可在以下方向持续演进：引入检索增强生成（RAG）架构，将历史提取记录与人工修正结果构建为领域知识向量库，提升低置信度场景的准确率；通过 LoRA 等参数高效微调技术对基础模型进行垂域适配；将当前"多模型并行调用"模式升级为多智能体（Agent）协同架构，应对全业务流程自动化的复杂需求。
 
 ---
 
@@ -464,17 +466,25 @@ Claude（Anthropic）与 GPT-4o（OpenAI）是本产品当前集成的两款多�
 
 [1] 百度. PaddleOCR: Awesome Multilingual OCR Toolkits Based on PaddlePaddle[EB/OL]. https://github.com/PaddlePaddle/PaddleOCR, 2024.
 
-[2] Anthropic. Claude API Documentation[EB/OL]. https://docs.anthropic.com/en/docs, 2026.
+[2] 阿里云. 通义千问VL-Max API文档[EB/OL]. https://help.aliyun.com/zh/model-studio/user-overview, 2026.
 
-[3] OpenAI. GPT-4o Vision API Documentation[EB/OL]. https://platform.openai.com/docs/guides/vision, 2026.
+[3] 小米. MiMo 大模型API文档[EB/OL]. https://mimo.xiaomi.com/docs, 2026.
 
-[4] Xu Y, Li M, Cui L, et al. LayoutLM: Pre-training of Text and Layout for Document Image Understanding[C]. Proceedings of KDD, 2020.
+[4] DeepSeek. DeepSeek API文档[EB/OL]. https://platform.deepseek.com/docs, 2026.
 
-[5] Lewis P, Perez E, Piktus A, et al. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks[C]. Proceedings of NeurIPS, 2020.
+[5] 智谱AI. GLM-4V API文档[EB/OL]. https://open.bigmodel.cn/dev/api, 2026.
 
-[6] Xi Z, Chen W, Guo X, et al. The Rise and Potential of Large Language Model Based Agents: A Survey[C]. arXiv:2309.07864, 2023.
+[6] Anthropic. Claude API Documentation[EB/OL]. https://docs.anthropic.com/en/docs, 2026.
 
-[7] 知乎专栏. 产品设计从0到1：需求分析、交互设计、视觉设计全流程解析[EB/OL]. https://zhuanlan.zhihu.com/p/24178778.
+[7] OpenAI. GPT-4o Vision API Documentation[EB/OL]. https://platform.openai.com/docs/guides/vision, 2026.
+
+[8] Xu Y, Li M, Cui L, et al. LayoutLM: Pre-training of Text and Layout for Document Image Understanding[C]. Proceedings of KDD, 2020.
+
+[9] Lewis P, Perez E, Piktus A, et al. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks[C]. Proceedings of NeurIPS, 2020.
+
+[10] Xi Z, Chen W, Guo X, et al. The Rise and Potential of Large Language Model Based Agents: A Survey[C]. arXiv:2309.07864, 2023.
+
+[11] 知乎专栏. 产品设计从0到1：需求分析、交互设计、视觉设计全流程解析[EB/OL]. https://zhuanlan.zhihu.com/p/24178778.
 
 ---
 

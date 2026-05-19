@@ -67,6 +67,7 @@ class BaseModelAdapter(ABC):
     model_name: str
     provider: str
     supports_vision: bool = True
+    display_order: int = 99
 
     @abstractmethod
     async def extract_with_vision(self, image_path: str, fields: list[FieldDef]) -> dict[str, Any]:
@@ -89,9 +90,13 @@ def register_adapter(name: str):
 
 
 def get_available_models() -> list[dict]:
+    sorted_items = sorted(
+        _model_registry.items(),
+        key=lambda item: item[1].display_order,
+    )
     return [
         {"name": name, "provider": cls.provider, "supports_vision": cls.supports_vision}
-        for name, cls in _model_registry.items()
+        for name, cls in sorted_items
     ]
 
 

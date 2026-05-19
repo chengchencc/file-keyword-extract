@@ -33,6 +33,9 @@ async def extract_fields(request: ExtractionRequest):
 
     # Collect API keys
     api_keys = {
+        "deepseek": settings.DEEPSEEK_API_KEY,
+        "mimo": settings.MIMO_API_KEY,
+        "qwen": settings.QWEN_API_KEY,
         "anthropic": settings.ANTHROPIC_API_KEY,
         "openai": settings.OPENAI_API_KEY,
     }

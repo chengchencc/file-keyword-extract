@@ -108,6 +108,7 @@ class ExtractionResult(BaseModel):
     models_used: list[str]
     resolved: ResolvedResult
     raw: dict[str, Any] = {}
+    ocr_result: list[dict[str, Any]] | None = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

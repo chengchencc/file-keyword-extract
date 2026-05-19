@@ -4,8 +4,8 @@
 
 ## 特性
 
-- **多模型并行识别** — 同时调用 2-3 个大模型，字段级比对、共识决议
-- **双识别模式** — 直接视觉识别 + PaddleOCR → LLM 两步法
+- **多模型并行识别** — 同时调用多个大模型（支持 5 种），字段级比对、共识决议
+- **双识别模式** — 直接视觉识别 + EasyOCR → LLM 两步法
 - **图像预处理** — 文档检测裁切、倾斜矫正、对比度增强（CLAHE）
 - **模板系统** — 预置身份证/合同/发票模板，支持自定义字段模板
 - **决议透明** — 每个字段可展开查看各模型输出值和相似度
@@ -16,7 +16,7 @@
 |---|---|
 | 前端 | Vue 3 + TypeScript + Vite |
 | 后端 | Python FastAPI + SQLite |
-| AI 模型 | Claude API (Anthropic) + GPT-4o (OpenAI)，可扩展 |
+| AI 模型 | DeepSeek + Xiaomi MiMo + 通义千问(Qwen) + Claude + GPT-4o，可扩展 |
 | OCR | PaddleOCR |
 | 图像处理 | OpenCV |
 
@@ -26,7 +26,7 @@
 
 - Python 3.12+
 - Node.js 18+
-- 至少一个 LLM API Key（Claude 或 OpenAI）
+- 至少一个 LLM API Key（DeepSeek / 小米 MiMo / 阿里 Qwen / Claude / OpenAI 任选其一）
 
 ### 2. 后端
 
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 
 # 配置 API Key
 cp .env.example .env
-# 编辑 .env，填入 ANTHROPIC_API_KEY 和/或 OPENAI_API_KEY
+# 编辑 .env，填入至少一个 API Key（DEEPSEEK_API_KEY / MIMO_API_KEY / QWEN_API_KEY / ANTHROPIC_API_KEY / OPENAI_API_KEY）
 
 # 启动 (http://localhost:8000)
 uvicorn app.main:app --reload --port 8000
@@ -60,10 +60,10 @@ npm install
 npm run dev
 ```
 
-### 4. 可选: 安装 OCR 和预处理支持
+### 4. 可选: 安装 PaddleOCR
 
 ```bash
-# OCR 模式 (若需要 PaddleOCR):
+# PaddleOCR (模型首次使用自动下载):
 pip install paddleocr
 
 # 图像预处理 (OpenCV):
@@ -98,7 +98,10 @@ file-keyword-extract/
 │   │   │   │   ├── ocr_strategy.py     # OCR + LLM
 │   │   │   │   └── resolver.py         # 多模型决议器
 │   │   │   └── models/                 # 模型适配器
-│   │   │       ├── base.py             # 适配器基类
+│   │   │       ├── base.py             # 适配器基类 + 注册中心
+│   │   │       ├── deepseek_adapter.py # DeepSeek 适配器
+│   │   │       ├── mimo_adapter.py     # 小米 MiMo 适配器
+│   │   │       ├── qwen_adapter.py     # 通义千问 适配器
 │   │   │       ├── claude_adapter.py   # Claude 适配器
 │   │   │       └── openai_adapter.py   # GPT-4o 适配器
 │   │   └── models/
@@ -148,6 +151,9 @@ file-keyword-extract/
 复制 `backend/.env.example` 为 `backend/.env`:
 
 ```env
+DEEPSEEK_API_KEY=sk-...         # DeepSeek API Key
+MIMO_API_KEY=...                # 小米 MiMo API Key
+QWEN_API_KEY=sk-...             # 通义千问 API Key
 ANTHROPIC_API_KEY=sk-ant-...    # Claude API Key
 OPENAI_API_KEY=sk-...           # OpenAI API Key (GPT-4o)
 STORAGE_DIR=./app/storage       # 上传文件存储目录
@@ -156,7 +162,7 @@ DATABASE_URL=sqlite+aiosqlite:///./app/storage/app.db
 
 ## 扩展新模型
 
-在 `backend/app/services/models/` 下创建适配器，实现 `BaseModelAdapter` 并用 `@register_adapter("name")` 注册：
+在 `backend/app/services/models/` 下创建适配器，实现 `BaseModelAdapter` 并用 `@register_adapter("name")` 注册。通过 `display_order` 控制显示顺序（数值越小越靠前）：
 
 ```python
 from app.services.models.base import BaseModelAdapter, register_adapter
@@ -166,6 +172,7 @@ class MyModelAdapter(BaseModelAdapter):
     model_name = "my-model"
     provider = "my-provider"
     supports_vision = True
+    display_order = 5          # 控制显示顺序，越小越靠前
 
     async def extract_with_vision(self, image_path, fields):
         ...
@@ -173,6 +180,8 @@ class MyModelAdapter(BaseModelAdapter):
     async def extract_from_ocr_text(self, ocr_blocks, fields):
         ...
 ```
+
+创建后在 `backend/app/main.py` 添加 import 即可自动注册。
 
 ## 文档
 

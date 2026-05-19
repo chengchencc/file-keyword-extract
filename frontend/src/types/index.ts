@@ -52,6 +52,12 @@ export interface FieldConsensus {
   per_model: ModelFieldResult[]
 }
 
+export interface OcrBlock {
+  text: string
+  bbox: [[number, number], [number, number], [number, number], [number, number]]
+  confidence: number
+}
+
 export interface ExtractionResult {
   id: string
   file_id: string
@@ -61,6 +67,7 @@ export interface ExtractionResult {
     fields: FieldConsensus[]
   }
   raw: Record<string, any>
+  ocr_result: OcrBlock[] | null
   created_at: string
 }
 

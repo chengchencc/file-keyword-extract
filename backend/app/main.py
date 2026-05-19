@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.models.database import init_db
 
 # Import adapters so they self-register via @register_adapter
+import app.services.models.deepseek_adapter  # noqa: F401
+import app.services.models.mimo_adapter  # noqa: F401
+import app.services.models.qwen_adapter  # noqa: F401
 import app.services.models.claude_adapter  # noqa: F401
 import app.services.models.openai_adapter  # noqa: F401
 

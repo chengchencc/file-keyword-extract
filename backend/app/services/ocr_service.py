@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
+from pathlib import Path
 from typing import Any
 
 
@@ -25,7 +27,11 @@ class OcrService:
             raise RuntimeError(
                 "PaddleOCR is not installed. Install with: pip install paddleocr"
             )
-        self._ocr = PaddleOCR(lang="ch", use_textline_orientation=True)
+        self._ocr = PaddleOCR(
+            use_angle_cls=True,
+            lang="ch",
+            show_log=False,
+        )
         self._initialized = True
 
     async def recognize(self, image_path: str) -> list[dict[str, Any]]:
@@ -36,23 +42,42 @@ class OcrService:
         """
         self._ensure_initialized()
 
-        # PaddleOCR is synchronous; run in thread pool
-        result = await asyncio.to_thread(self._ocr.ocr, image_path, cls=True)
+        file_path = self._ensure_image(image_path)
+
+        raw = await asyncio.to_thread(
+            self._ocr.ocr, file_path,
+        )
 
         blocks: list[dict[str, Any]] = []
-        if not result or not result[0]:
-            return blocks
-
-        for line in result[0]:
-            bbox = line[0]
-            text, confidence = line[1]
-            blocks.append({
-                "text": text,
-                "bbox": [[int(p[0]), int(p[1])] for p in bbox],
-                "confidence": float(confidence),
-            })
+        if raw and raw[0]:
+            for line in raw[0]:
+                bbox, (text, confidence) = line
+                if not text:
+                    continue
+                blocks.append({
+                    "text": text,
+                    "bbox": [[int(p[0]), int(p[1])] for p in bbox],
+                    "confidence": round(float(confidence), 4),
+                })
 
         return blocks
+
+    def _ensure_image(self, file_path: str) -> str:
+        """Convert PDF to a temp PNG if needed; otherwise return path unchanged.
+        PaddleOCR cannot read PDFs directly."""
+        ext = Path(file_path).suffix.lower()
+        if ext != ".pdf":
+            return file_path
+
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(file_path)
+        page = pdf[0]
+        bitmap = page.render(scale=2)
+        pil_image = bitmap.to_pil()
+        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+        pil_image.save(tmp.name, "PNG")
+        return tmp.name
 
 
 # Singleton

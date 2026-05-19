@@ -45,9 +45,12 @@
 │  │                                              │          │  │
 │  │  ┌──────────────────┐  ┌─────────────────────▼────────┐ │  │
 │  │  │ ocr_service      │  │ models/ (Adapter Pattern)     │ │  │
-│  │  │ (PaddleOCR)      │  │  base → ClaudeAdapter        │ │  │
-│  │  └──────────────────┘  │       → OpenAIAdapter        │ │  │
-│  │                        │       → ... (extensible)     │ │  │
+│  │  │  base → DeepSeekAdapter         │ │  │
+│  │  │       → MiMoAdapter             │ │  │
+│  │  │       → QwenAdapter             │ │  │
+│  │  │       → ClaudeAdapter           │ │  │
+│  │  │       → OpenAIAdapter           │ │  │
+│  │  │       → ... (extensible)        │ │  │
 │  │                        └─────────────────────────────┘ │  │
 │  └──────────────────────────────────────────────────────────┘  │
 │                                                                │
@@ -68,7 +71,7 @@
 | **SQLite + aiosqlite** | 零配置、无需外部数据库进程，适合个人工具 |
 | **适配器模式** | 新增模型零侵入，符合开闭原则 |
 | **asyncio.gather** | 天然支持并发 LLM 调用，无需引入消息队列 |
-| **PaddleOCR** | 中文 OCR 准确率最高，离线可用，免费 |
+| **PaddleOCR** | 百度开源的 OCR 工具库，支持中文识别，模型精度高，需 Python 3.12 以下版本配合 PaddlePaddle 2.x |
 
 ---
 
@@ -82,11 +85,15 @@
 BaseModelAdapter (ABC)
     ├── model_name: str
     ├── supports_vision: bool
+    ├── display_order: int = 99       # 显示排序，越小越靠前
     ├── extract_with_vision(image_path, fields) → dict   # 策略A
     └── extract_from_ocr_text(ocr_blocks, fields) → dict  # 策略B
 
-ClaudeAdapter(BaseModelAdapter)     # @register_adapter("claude")
-OpenAIAdapter(BaseModelAdapter)     # @register_adapter("openai")
+DeepSeekAdapter(BaseModelAdapter)   # @register_adapter("deepseek"), display_order=1
+MiMoAdapter(BaseModelAdapter)       # @register_adapter("mimo"), display_order=2
+QwenAdapter(BaseModelAdapter)       # @register_adapter("qwen"), display_order=3
+ClaudeAdapter(BaseModelAdapter)     # @register_adapter("claude"), display_order=10
+OpenAIAdapter(BaseModelAdapter)     # @register_adapter("openai"), display_order=11
 ```
 
 **注册机制**:
@@ -173,6 +180,9 @@ run_extraction(image_path, fields, request, api_keys)
   │   mode == "vision":
   │     execute_vision_strategy(image, fields, adapters)
   │       └─ asyncio.gather(
+  │            deepseek.extract_with_vision(image, fields),
+  │            mimo.extract_with_vision(image, fields),
+  │            qwen.extract_with_vision(image, fields),
   │            claude.extract_with_vision(image, fields),
   │            openai.extract_with_vision(image, fields),
   │          )
@@ -181,6 +191,9 @@ run_extraction(image_path, fields, request, api_keys)
   │     ocr_blocks = ocr_service.recognize(image)  # 共享 OCR 结果
   │     execute_ocr_strategy(ocr_blocks, fields, adapters)
   │       └─ asyncio.gather(
+  │            deepseek.extract_from_ocr_text(ocr_blocks, fields),
+  │            mimo.extract_from_ocr_text(ocr_blocks, fields),
+  │            qwen.extract_from_ocr_text(ocr_blocks, fields),
   │            claude.extract_from_ocr_text(ocr_blocks, fields),
   │            openai.extract_from_ocr_text(ocr_blocks, fields),
   │          )
@@ -240,24 +253,31 @@ resolve(model_results, field_definitions):
     - 天数差 → 0天=1.0, 1天=0.95, ≤7天=0.8, ≤30天=0.6, >30天=线性衰减
 ```
 
-### 2.5 PaddleOCR 服务 (`services/ocr_service.py`)
+### 2.5 OCR 服务 (`services/ocr_service.py`)
 
 **设计要点**:
-- 懒加载单例模式：首次调用时初始化，避免导入时加载模型
+- 使用 PaddleOCR（需 Python 3.12 以下 + PaddlePaddle 2.x 以避免 PIR 格式兼容性问题）
+- 使用 `PaddleOCR(use_angle_cls=True, lang='ch')`，初始化懒加载单例模式
 - 同步 OCR 调用通过 `asyncio.to_thread()` 包装避免阻塞事件循环
+- PDF 文件自动通过 pypdfium2 转换为 PNG 后识别
 - 返回结构化结果: `[{text, bbox[[x1,y1]×4], confidence}, ...]`
 
 ```
 OcrService.recognize(image_path):
-  self._ensure_initialized()           # 懒初始化 PaddleOCR(lang='ch', use_angle_cls=True)
-  result = await asyncio.to_thread(    # 线程池执行同步 OCR
-    self._ocr.ocr, image_path, cls=True
+  self._ensure_initialized()           # 懒初始化 PaddleOCR
+  file_path = self._ensure_image(path) # PDF 自动转 PNG
+  raw = await asyncio.to_thread(       # 线程池执行同步 OCR
+    self._ocr.ocr, file_path
   )
-  return [{
-    "text": text,
-    "bbox": [[int(p[0]), int(p[1])] for p in line[0]],
-    "confidence": float(line[1][1])
-  } for line in result[0]]
+  blocks = []
+  for line in raw[0]:
+    bbox, (text, confidence) = line
+    blocks.append({
+      "text": text,
+      "bbox": [[int(p[0]), int(p[1])] for p in bbox],
+      "confidence": round(float(confidence), 4),
+    })
+  return blocks
 ```
 
 ---
@@ -323,7 +343,7 @@ CREATE TABLE extractions (
   "template_id": "tpl-id-card",
   "custom_fields": null,
   "mode": "vision",
-  "models": ["claude", "openai"],
+  "models": ["deepseek", "mimo", "qwen", "claude", "openai"],
   "preprocess": {
     "enabled": true,
     "detect_document": true,
@@ -339,7 +359,7 @@ CREATE TABLE extractions (
   "id": "ext-xxx",
   "file_id": "uuid",
   "mode": "vision",
-  "models_used": ["claude", "openai"],
+  "models_used": ["deepseek", "mimo", "qwen", "claude", "openai"],
   "resolved": {
     "fields": [
       {
@@ -409,24 +429,25 @@ useTemplates()    → { templates, createTemplate(), deleteTemplate() }
 
 ### 7.1 添加新模型
 
+在 `backend/app/services/models/` 下创建适配器，实现 `BaseModelAdapter` 并用 `@register_adapter("name")` 注册。通过 `display_order` 控制显示顺序：
+
 ```python
 # backend/app/services/models/new_adapter.py
-@register_adapter("qwen")
-class QwenAdapter(BaseModelAdapter):
-    model_name = "qwen-vl-max"
-    provider = "aliyun"
+@register_adapter("my-model")
+class MyModelAdapter(BaseModelAdapter):
+    model_name = "my-model"
+    provider = "my-provider"
     supports_vision = True
+    display_order = 5          # 控制显示顺序，越小越靠前
 
     async def extract_with_vision(self, image_path, fields):
-        # 实现阿里云通义千问 Vision API 调用
         ...
 
     async def extract_from_ocr_text(self, ocr_blocks, fields):
-        # 实现文本提取
         ...
 ```
 
-然后在 `main.py` 中 import 该模块即可自动注册。
+创建后在 `main.py` 中 import 该模块即可自动注册：
 
 ### 7.2 添加新预处理步骤
 

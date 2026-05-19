@@ -43,8 +43,9 @@ async def run_extraction(
         raw_results = await vision_strategy.execute_vision_strategy(
             working_image, fields, adapters
         )
+        ocr_blocks = None
     else:
-        raw_results = await ocr_strategy.execute_ocr_strategy(
+        raw_results, ocr_blocks = await ocr_strategy.execute_ocr_strategy(
             working_image, fields, adapters
         )
 
@@ -57,4 +58,5 @@ async def run_extraction(
         models_used=request.models,
         resolved=resolved,
         raw=raw_results,
+        ocr_result=ocr_blocks,
     )
